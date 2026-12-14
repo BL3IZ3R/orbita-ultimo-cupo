@@ -90,7 +90,7 @@ RNF01: todos los eventos quedaron en el historial con ID, alias, acción, result
 Usé Python con la biblioteca estándar (sin servicios externos) y pytest para las pruebas. Para armar el código, las pruebas y los borradores de los documentos me apoyé en Claude (IA de Anthropic); yo los revisé, los corrí y me preparo para explicarlos. La decisión de negocio es una regla fija, no depende de una respuesta generativa. Lo único reutilizado es la biblioteca estándar de Python y pytest.
 
 Repositorio (público): https://github.com/BL3IZ3R/orbita-ultimo-cupo
-Último commit: 1a766392cbb7b994c5c08be4fb0f1a0ab6fba674
+Último commit: 8ada1c06d91b41d1408560f49e846f8a5a8645cd
 
 ### Limitación conocida y siguiente mejora
 
