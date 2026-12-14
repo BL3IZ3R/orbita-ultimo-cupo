@@ -1,36 +1,97 @@
-# Bitácora de ingeniería — El último cupo (ADSO 3602985)
+# El último cupo · ADSO 3602985
 
-## Fase 1 · Diagnóstico
-**Hechos observados (registro):** (1) E01 A17 consulta a las 18:00:00.100. (2) B08 reserva en E02 (.250) y A17 en E03 (.251). (3) E02 se reenvía a las .260. (4) El bot envió «¡Confirmado!» a B08 (.400) y a A17 (.410), con 1 sola silla libre.
-**Hipótesis (no demostradas):** H1: el bot no verificaba el cupo de forma atómica antes de confirmar a A17. H2: el bot trató la consulta E01 como una reserva. H3: el reenvío de E02 pudo consumir un cupo. **Datos para comprobarlas:** contador de cupos del bot por evento, su log interno de decisiones y si E02 y su reenvío se procesaron como eventos distintos. El registro no demuestra la causa.
-**Conflicto:** Comercial (guardar cupo 5 min al consultar) vs. Operaciones (solo cuenta la reserva explícita, orden de recepción, fila si se llena). Se aplica Operaciones (política aprobada).
-**¿Quién merece el último cupo?** B08: su reserva E02 (.250) llegó antes que E03 de A17 (.251). A17 queda en espera, posición 1. E01 fue solo consulta y no aparta cupo. El reenvío de E02 conserva la respuesta original sin efectos.
-**Repositorio:** `BL3IZ3R/orbita-ultimo-cupo` (privado).
+## 1. Reconstruye el incidente
 
-## Fase 2 · Método, iteraciones, preguntas y requisitos
-**Método:** Scrum ligero / Kanban con dos iteraciones cortas. It.1 (85 min, estudiante, evidencia: commit v1 + pruebas P1–P4): núcleo, historial y consola. It.2 (30 min, estudiante, evidencia: commit v1.1 + P5–P6): cancelación y promoción. Justificación: el alcance es pequeño y el cambio de Operaciones llega tarde; entregas cortas permiten absorberlo.
-**Preguntas al cliente:** (1) ¿Un ID repetido con distinto contenido se rechaza? → Se deduce del contrato: cada ID es una única solicitud; se rechaza. Supuesto S1 pendiente de confirmar. (2) ¿Un alias en espera que consulta pierde su lugar? → No; consultar no cambia estado (contrato).
-| ID | Criterio (Dado / Cuando / Entonces) | Prueba |
-|---|---|---|
-| RF01 | Dado 1 cupo, cuando se consulta, entonces muestra disponibilidad sin apartar; reservar con alias vacío se rechaza | P1, P4 |
-| RF02 | Dado 1 cupo, cuando B08 y luego A17 reservan, entonces B08 confirma y A17 queda en espera (pos. 1) sin repetir alias | P2 |
-| RF03 | Dado un evento ya procesado, cuando llega igual (mismo ID y contenido), entonces devuelve la respuesta original sin efectos; con ID nuevo del mismo alias devuelve su estado sin duplicar | P2, P3 |
-| RF04 | Dado cualquier evento, cuando se procesa, entonces el historial muestra ID, alias, acción, resultado, saldo y marca los reenvíos | P2 |
-| RNF01 | Reconstruibilidad: 100 % de eventos con registro completo; verificación: revisión del historial en pruebas | test_RNF01 |
-| RNF02 | Respuesta < 50 ms por evento (medido: ≈0,005 ms en 1000 eventos); verificación: prueba automatizada | test_RNF02 |
-| RF05 | Dado un confirmado, cuando cancela, entonces se promueve al primero en espera (registrado) o el cupo queda libre; un no confirmado no cancela y conserva estado; el reenvío no promueve | P5, P6 |
+### Hecho observado, hipótesis y dato que pedirías para comprobarla
 
-## Fase 3 · Modelos (docs/proceso.png, docs/clases.png)
-**Trazabilidad:** RF03 → compuerta «¿ID ya procesado? / ¿Mismo contenido?» → `Asistente.procesar()` + diccionario `vistos` → test P2. **Responsable de confirmar:** la clase `Asistente`. **Verificación con E02/E03:** E02 consume el único cupo (saldo 1→0); en E03 la compuerta «¿Cupo > 0?» es No, y A17 va a espera. Lo que impide dos confirmaciones: una sola regla secuencial que comprueba el saldo antes de confirmar. **Invariantes:** (1) saldo ≥ 0, es decir, nunca hay más confirmados que sillas. (2) Un alias no está a la vez confirmado y en espera, ni repetido.
+Lo que veo en el registro: A17 consultó a las 18:00:00.100, B08 pidió reservar en E02 (.250), A17 pidió reservar en E03 (.251), E02 llegó repetido a las .260, y el bot le dijo «¡Confirmado!» a B08 (.400) y también a A17 (.410) cuando solo quedaba una silla.
+Lo que supongo, sin poder comprobarlo: que el bot no revisaba el cupo justo antes de confirmar, que pudo tomar la consulta E01 como si fuera una reserva, o que el reenvío de E02 pudo gastar otro cupo.
+Para comprobarlo pediría el contador de cupos del bot en cada evento, su log interno de decisiones y saber si E02 y su reenvío se procesaron como dos eventos distintos. El registro solo no me dice cuál fue la causa.
+El choque está entre Comercial (guardar el cupo 5 minutos a quien consulta) y Operaciones (solo cuenta la reserva explícita, se atiende por orden de llegada y si se llena se abre fila). Para esta versión sigo la de Operaciones, que es la aprobada.
 
-## Fase 4 · Prototipo v1
-Consola en Python (stdlib, un solo proceso). La interpretación (`Evento.desde_linea`) está separada de la regla (`Asistente.procesar`); toda entrada pasa por ella. Salida de los 4 eventos: `pruebas/historial.txt` (P2). Los datos de 23 reservas previas se asumen consolidados.
+### ¿Quién merece el último cupo y por qué? Cita los eventos.
 
-## Fase 5 · Cambio de Operaciones
-**Impacto:** nueva acción CANCELAR y promoción de la lista de espera. **Cambió:** BPMN (rama CANCELAR), clase `Asistente` (`_cancelar`) y `procesar`. **Debe seguir funcionando:** orden de llegada, no duplicar alias, reenvíos sin efectos y consulta sin apartar. **RF05 prueba:** P5, P6 y test_RF05b.
+Le corresponde a B08. Su reserva (E02, .250) llegó un instante antes que la de A17 (E03, .251). A17 queda de primero en la fila de espera. La consulta E01 no aparta cupo, así que no le da ventaja. Y el reenvío de E02 no cambia nada: se devuelve la misma respuesta de antes.
 
-## Fase 6 · Pruebas
-Todas pasan (12/12; ver `pruebas/historial.txt` y `python -m pytest pruebas`). Esperado = observado en P1–P6; ningún fallo que ajustar. Medición RNF01: 100 % de eventos registrados; RNF02: ≈0,005 ms/evento.
+## 2. Convierte la discusión en requisitos
 
-## Fase 7 · Entrega
-Apoyo de IA: Claude generó código, pruebas y borradores de documentos, revisados por el estudiante. Sin librerías externas (solo pytest para pruebas).
+### Método, dos iteraciones y justificación
+
+Elegí Scrum liviano con dos iteraciones cortas. En la primera (85 min) hago el núcleo, el historial y la consola, y dejo como evidencia el commit de la v1 y las pruebas P1 a P4. En la segunda (30 min) agrego la cancelación y la promoción, con las pruebas P5 y P6. Lo escogí porque el alcance es pequeño y el cambio de Operaciones llega tarde; con entregas cortas es más fácil absorberlo.
+
+### Dos preguntas, fuentes de respuesta y supuestos
+
+Pregunta 1: si llega un ID repetido pero con otro contenido, ¿se rechaza? Por el contrato, cada ID es una solicitud única, así que lo rechazo; lo dejo como supuesto S1 hasta que el cliente lo confirme. Pregunta 2: si alguien en espera consulta, ¿pierde su puesto? No, porque consultar no cambia el estado de nadie (también sale del contrato).
+
+### RF01–RF04 · Escribe un criterio Dado / Cuando / Entonces y un ID de prueba por requisito
+
+RF01: dado que queda un cupo, cuando alguien consulta, entonces ve la disponibilidad sin apartar nada; y reservar con alias vacío se rechaza. Pruebas P1 y P4.
+RF02: dado que queda un cupo, cuando B08 y luego A17 reservan, entonces B08 queda confirmado y A17 en espera, posición 1. Prueba P2.
+RF03: dado un evento ya procesado, cuando llega igual (mismo ID y contenido), entonces devuelve la respuesta original sin repetir efectos; y si llega con ID nuevo del mismo alias, devuelve su estado sin duplicarlo. Pruebas P2 y P3.
+RF04: dado cualquier evento, cuando se procesa, entonces el historial muestra ID, alias, acción, resultado y saldo, y marca los reenvíos. Prueba P2.
+
+### RNF01–RNF02 · Define métrica, umbral y método de comprobación
+
+RNF01 (reconstruir decisiones): el 100 % de los eventos debe quedar en el historial con todos sus datos; lo compruebo revisando el historial en la prueba test_RNF01. RNF02 (rapidez): cada evento debe responder en menos de 50 ms; lo mido con 1000 eventos en test_RNF02 y dio cerca de 0,005 ms.
+
+## 3. Dibuja la decisión antes de programar
+
+### RF → decisión BPMN → clase y operación → prueba
+
+Tomo RF03 como ejemplo: en el BPMN está en la compuerta «¿ID ya procesado? / ¿Mismo contenido?», en el UML lo implementa la operación procesar() de la clase Asistente (con el diccionario vistos), y lo verifica la prueba P2. El responsable de confirmar es Asistente. Con E02 y E03: E02 se lleva la única silla (el saldo pasa de 1 a 0); en E03 la compuerta «¿Cupo > 0?» da No y A17 va a la espera. Lo que evita dos confirmaciones es que hay una sola regla, que va en orden y mira el saldo antes de confirmar.
+
+### Escribe dos condiciones que nunca deben romperse, incluso ante reenvíos.
+
+1) El saldo nunca puede quedar negativo: jamás hay más confirmados que sillas, ni aunque lleguen mensajes repetidos. 2) Un alias no puede estar a la vez confirmado y en espera, ni repetido en la fila.
+
+## 4. Haz que el asistente rinda cuentas
+
+### Describe el componente que decide y cómo impide una confirmación inventada por el asistente.
+
+Quien decide es Asistente.procesar(), la única puerta de entrada. Primero Evento.desde_linea interpreta el mensaje y luego procesar() aplica la regla. Evita la doble confirmación porque antes de confirmar calcula el saldo (capacidad menos reservas previas menos confirmados) y atiende en orden de llegada. Un reenvío se reconoce por ID y contenido, y se responde lo mismo que la primera vez, sin tocar nada.
+
+### Resultado observado tras E01, E02, E03 y el reenvío de E02
+
+E01 A17 CONSULTAR → DISPONIBLES: 1; A17: SIN RESERVA. E02 B08 RESERVAR → CONFIRMADO (saldo 0). E03 A17 RESERVAR → EN ESPERA (posición 1). E02 B08 RESERVAR → CONFIRMADO [REENVÍO], sin efectos. Está guardado en pruebas/historial.txt (P2).
+
+## 5. Atiende una solicitud de última hora
+
+Una persona confirmada puede cancelar. Si hay fila, asigna inmediatamente el cupo al primer alias en espera y registra la promoción. Si no hay fila, deja el cupo libre. Un alias sin confirmación no puede cancelar y conserva su estado. Un reenvío de la cancelación no puede promover a otra persona. Conserva la respuesta histórica de cada evento y permite consultar el estado actual con un ID nuevo.
+
+### RF05 · Nuevo criterio de aceptación y prueba
+
+RF05: dado un alias confirmado, cuando cancela, entonces el cupo pasa de inmediato al primero de la fila y se registra la promoción; si no hay fila, el cupo queda libre. Quien no está confirmado no puede cancelar y conserva su estado. Si la cancelación llega repetida, no promueve a nadie más. La respuesta histórica de cada evento no cambia y el estado actual se consulta con un ID nuevo. Pruebas: P5, P6 y test_RF05b.
+
+### ¿Qué parte del modelo cambió? ¿Qué regla previa debe seguir funcionando?
+
+Cambió el BPMN (nueva rama CANCELAR), la clase Asistente (el método _cancelar y un ajuste en procesar) y el historial, que ahora registra la promoción. Lo que tiene que seguir funcionando: el orden de llegada, no duplicar alias, que los reenvíos no hagan nada y que consultar no aparte cupo.
+
+## 6. Intenta romper tu solución
+
+- P1 A17 consulta y luego B08 reserva.
+- P2 Reproduce los cuatro eventos del incidente.
+- P3 B08 reserva dos veces con IDs distintos.
+- P4 Intenta reservar con alias vacío y después con A17.
+- P5 B08, A17 y C09 reservan en ese orden. B08 cancela. Reenvía la misma cancelación y consulta los tres estados con IDs nuevos.
+- P6 B08 reserva y cancela sin fila. C09 intenta cancelar sin reserva. Consulta disponibilidad.
+
+### P1 a P6 · ID, requisito, esperado, observado, veredicto y ruta de evidencia
+
+P1 (RF01): esperaba que la consulta no apartara cupo y que B08 quedara confirmado; salió igual, pasa. P2 (RF02/RF03): B08 CONFIRMADO, A17 EN ESPERA pos. 1 y el reenvío de E02 sin efectos; pasa. P3 (RF03): el segundo ID de B08 devuelve YA REGISTRADO sin duplicar; pasa. P4 (RF01): alias vacío RECHAZADO y luego A17 CONFIRMADO; pasa. P5 (RF05): B08, A17 y C09 reservan, B08 cancela y A17 sube; el reenvío no promueve a nadie y las consultas dan B08 SIN RESERVA, A17 CONFIRMADO y C09 EN ESPERA pos. 1; pasa. P6 (RF05): B08 cancela y el cupo queda libre, C09 no puede cancelar sin reserva y quedan 1 disponible; pasa. Ninguna falló, así que no hubo ajustes. La transcripción está en pruebas/historial.txt.
+
+### Mediciones de RNF01 y RNF02 · Resultado frente al umbral
+
+RNF01: todos los eventos quedaron en el historial con ID, alias, acción, resultado y saldo, o sea 100 %; cumple. RNF02: el umbral era menos de 50 ms y medí cerca de 0,005 ms por evento con 1000 eventos; cumple. Las 12 pruebas de pytest pasan.
+
+## 7. Entrega una versión que otra persona pueda ejecutar
+
+### Herramientas y componentes reutilizados, aporte propio y verificación realizada
+
+Usé Python con la biblioteca estándar (sin servicios externos) y pytest para las pruebas. Para armar el código, las pruebas y los borradores de los documentos me apoyé en Claude (IA de Anthropic); yo los revisé, los corrí y me preparo para explicarlos. La decisión de negocio es una regla fija, no depende de una respuesta generativa. Lo único reutilizado es la biblioteca estándar de Python y pytest.
+
+Repositorio (público): https://github.com/BL3IZ3R/orbita-ultimo-cupo
+Último commit: 1a766392cbb7b994c5c08be4fb0f1a0ab6fba674
+
+### Limitación conocida y siguiente mejora
+
+Limitación: no guarda nada al recargar, corre en un solo proceso y las 23 reservas previas se asumen ya consolidadas. Siguiente mejora: una interfaz web (FastAPI) y almacenamiento persistente.
