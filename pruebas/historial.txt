@@ -1,0 +1,46 @@
+=== P1 (estado inicial: 23 reservas previas, 1 cupo libre) ===
+ID   | ALIAS | ACCION    | RESULTADO | SALDO
+E01 | A17 | CONSULTAR | DISPONIBLES: 1; A17: SIN RESERVA | 1
+E02 | B08 | RESERVAR | CONFIRMADO | 0
+Estado final: confirmados nuevos=['B08'] espera=[] saldo=0
+
+=== P2 (estado inicial: 23 reservas previas, 1 cupo libre) ===
+ID   | ALIAS | ACCION    | RESULTADO | SALDO
+E01 | A17 | CONSULTAR | DISPONIBLES: 1; A17: SIN RESERVA | 1
+E02 | B08 | RESERVAR | CONFIRMADO | 0
+E03 | A17 | RESERVAR | EN ESPERA (posición 1) | 0
+E02 | B08 | RESERVAR | CONFIRMADO [REENVÍO] | 0
+Estado final: confirmados nuevos=['B08'] espera=['A17'] saldo=0
+
+=== P3 (estado inicial: 23 reservas previas, 1 cupo libre) ===
+ID   | ALIAS | ACCION    | RESULTADO | SALDO
+E10 | B08 | RESERVAR | CONFIRMADO | 0
+E11 | B08 | RESERVAR | YA REGISTRADO: CONFIRMADO | 0
+Estado final: confirmados nuevos=['B08'] espera=[] saldo=0
+
+=== P4 (estado inicial: 23 reservas previas, 1 cupo libre) ===
+ID   | ALIAS | ACCION    | RESULTADO | SALDO
+E20 | (vacío) | RESERVAR | RECHAZADO: alias vacío | 1
+E21 | A17 | RESERVAR | CONFIRMADO | 0
+Estado final: confirmados nuevos=['A17'] espera=[] saldo=0
+
+=== P5 (estado inicial: 23 reservas previas, 1 cupo libre) ===
+ID   | ALIAS | ACCION    | RESULTADO | SALDO
+E30 | B08 | RESERVAR | CONFIRMADO | 0
+E31 | A17 | RESERVAR | EN ESPERA (posición 1) | 0
+E32 | C09 | RESERVAR | EN ESPERA (posición 2) | 0
+E33 | B08 | CANCELAR | CANCELADO: cupo asignado a A17 | 0
+E33+P | A17 | PROMOCION | CONFIRMADO por cancelación de B08 | 0
+E33 | B08 | CANCELAR | CANCELADO: cupo asignado a A17 [REENVÍO] | 0
+E34 | B08 | CONSULTAR | DISPONIBLES: 0; B08: SIN RESERVA | 0
+E35 | A17 | CONSULTAR | DISPONIBLES: 0; A17: CONFIRMADO | 0
+E36 | C09 | CONSULTAR | DISPONIBLES: 0; C09: EN ESPERA (posición 1) | 0
+Estado final: confirmados nuevos=['A17'] espera=['C09'] saldo=0
+
+=== P6 (estado inicial: 23 reservas previas, 1 cupo libre) ===
+ID   | ALIAS | ACCION    | RESULTADO | SALDO
+E40 | B08 | RESERVAR | CONFIRMADO | 0
+E41 | B08 | CANCELAR | CANCELADO: cupo libre | 1
+E42 | C09 | CANCELAR | NO CANCELADO: SIN RESERVA | 1
+E43 | (vacío) | CONSULTAR | DISPONIBLES: 1 | 1
+Estado final: confirmados nuevos=[] espera=[] saldo=1
